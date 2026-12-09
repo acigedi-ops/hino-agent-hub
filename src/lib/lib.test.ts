@@ -227,3 +227,33 @@ test("a new EZLynx document is read, folders and the hub's own uploads are skipp
   assert.equal(readEzDoc({ ...base, FolderPath: "Rhino Agent Portal" }), null);
   assert.equal(readEzDoc({ ...base, DocumentId: "" }), null);
 });
+
+test("the intake PDF takes long text and other alphabets", async () => {
+  const tpl = readFileSync("public/forms/rhino-intake-template.pdf");
+  const sentence = "Client wants quotes with and without cargo for a second truck. ";
+
+  // More than 100 characters used to stop the PDF from being made at all.
+  const a = emptyIntake();
+  a.text.notes = sentence.repeat(4).trim();
+  a.text.full_name = "Maria Guadalupe Fernandez de la Cruz Rodriguez Hernandez Lopez Garcia Martinez Sanchez Ramirez Torres Flores";
+  const one = await PDFDocument.load(await fillIntakePdf(tpl, a));
+  assert.equal(one.getPageCount(), 1);
+  assert.equal(one.getForm().getTextField("notes").getText(), a.text.notes);
+  assert.equal(one.getForm().getTextField("full_name").getText(), a.text.full_name);
+
+  // Notes too long for the box continue on a second page.
+  const b = emptyIntake();
+  b.text.notes = sentence.repeat(31).trim();
+  const two = await PDFDocument.load(await fillIntakePdf(tpl, b));
+  assert.equal(two.getPageCount(), 2);
+  assert.match(two.getForm().getTextField("notes").getText() ?? "", /\(continues on page 2\)$/);
+
+  // Cyrillic names and notes print, and a symbol no font has is left out.
+  const c = emptyIntake();
+  c.text.full_name = "Сергій Каплун";
+  c.text.notes = "Дві машини 👍\tтак";
+  c.drivers[0].name = "Сергій Каплун";
+  const cyr = await PDFDocument.load(await fillIntakePdf(tpl, c));
+  assert.equal(cyr.getForm().getTextField("full_name").getText(), "Сергій Каплун");
+  assert.equal(cyr.getForm().getTextField("notes").getText(), "Дві машини  так");
+});

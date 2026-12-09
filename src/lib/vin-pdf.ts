@@ -7,7 +7,7 @@ export async function vinPdf(vin: string, car: string): Promise<Uint8Array<Array
   const bold = await pdf.embedFont(StandardFonts.CourierBold), plain = await pdf.embedFont(StandardFonts.Helvetica);
   page.drawText("VIN", { x: 48, y: 228, size: 14, font: plain, color: rgb(0.4, 0.4, 0.4) });
   page.drawText(vin, { x: 48, y: 170, size: 40, font: bold });
-  page.drawText(car, { x: 48, y: 120, size: 18, font: plain });
+  page.drawText(car.replace(/[^\x20-\x7E\xA0-\xFF]/g, "").trim(), { x: 48, y: 120, size: 18, font: plain });
   pdf.setTitle(`VIN ${vin}`);
   return new Uint8Array(await pdf.save()) as Uint8Array<ArrayBuffer>;
 }

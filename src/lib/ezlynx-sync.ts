@@ -82,12 +82,17 @@ export function linkIsValid(what: "doc" | "intake", id: string, url: URL) {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+/** The intake PDF's file name: "Intake form - Maria Lopez.pdf". */
+export function intakeFilename(fullName: string) {
+  const name = fullName.replace(/[^\w.\- ()]+/g, " ").replace(/\s+/g, " ").trim() || "client";
+  return `Intake form - ${name}.pdf`;
+}
+
 /** The filled intake PDF, as the agent would download it. */
 export async function intakePdf(c: { fullName: string; intake: { data: unknown } | null }) {
   const template = await readFile(path.join(process.cwd(), "public/forms/rhino-intake-template.pdf"));
   const bytes = await fillIntakePdf(template, c.intake ? parseIntake(c.intake.data) : emptyIntake());
-  const name = c.fullName.replace(/[^\w.\- ()]+/g, " ").replace(/\s+/g, " ").trim() || "client";
-  return { bytes, filename: `Intake form - ${name}.pdf` };
+  return { bytes, filename: intakeFilename(c.fullName) };
 }
 
 /**
@@ -117,7 +122,7 @@ export async function pushDocuments(contactId: string): Promise<number> {
   if (c.intake && !c.ezlynxIntakeSentAt) {
     const claimed = await db.contact.updateMany({ where: { id: c.id, ezlynxIntakeSentAt: null }, data: { ezlynxIntakeSentAt: new Date() } });
     if (claimed.count) {
-      const why = await post(hook, { ...who, document_name: "Intake form", file_name: (await intakePdf(c)).filename.replace(/^Intake form - /, ""), file_url: fileLink("intake", c.id) });
+      const why = await post(hook, { ...who, document_name: "Intake form", file_name: intakeFilename(c.fullName).replace(/^Intake form - /, ""), file_url: fileLink("intake", c.id) });
       if (why) await db.contact.update({ where: { id: c.id }, data: { ezlynxIntakeSentAt: null } }); else sent++;
     }
   }

@@ -2,7 +2,7 @@
 import { shrinkPhoto } from "@/lib/shrink";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { type DragEvent, Fragment, useEffect, useRef, useState } from "react";
 
 type Turn = { role: "user" | "assistant"; text: string; files?: string[]; error?: boolean };
 
@@ -87,6 +87,24 @@ export function AssistantBox({
       if (ready.length) setFiles((old) => [...old, ...ready.map((f, i) => (pasted && (/^image\.\w+$/i.test(f.name) || !f.name) ? new File([f], `Pasted ${old.length + i + 1}.${f.type.split("/")[1].replace("jpeg", "jpg")}`, { type: f.type }) : f))].slice(0, 6));
     } finally { setPreparing(false); }
   }
+  /** True while a file from the computer is being dragged over the chat, so the box can show where to let go. */
+  const [dropping, setDropping] = useState(false);
+  // Enter and leave fire for every element the pointer crosses, so they are counted instead of trusted one by one.
+  const dragDepth = useRef(0);
+  const hasFiles = (e: DragEvent<HTMLElement>) => [...e.dataTransfer.types].includes("Files");
+  const drag = {
+    onDragEnter: (e: DragEvent<HTMLElement>) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current += 1; setDropping(true); },
+    onDragOver: (e: DragEvent<HTMLElement>) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; },
+    onDragLeave: (e: DragEvent<HTMLElement>) => { if (!hasFiles(e)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDropping(false); },
+    // Without this the browser types the file's name into the box, or opens the file in place of the hub.
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current = 0; setDropping(false);
+      const got = [...e.dataTransfer.files];
+      if (got.length) addFiles(got, false);
+    },
+  };
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
@@ -152,7 +170,12 @@ export function AssistantBox({
 
   const bubble = "max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-base md:text-sm";
   return (
-    <section className={page ? "flex h-full min-h-0 flex-col gap-3" : "card space-y-3"} aria-label="Assistant">
+    <section className={`${page ? "flex h-full min-h-0 flex-col gap-3" : "card space-y-3"} relative`} aria-label="Assistant" {...drag}>
+      {dropping && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-gold bg-white/85" role="status">
+          <p className="text-base font-semibold">Drop photos or PDFs here to attach them</p>
+        </div>
+      )}
       {!page && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="h2">Ask the assistant</h2>
@@ -191,7 +214,7 @@ export function AssistantBox({
       <form className={page ? "mx-auto w-full max-w-3xl space-y-2" : "space-y-2"} onSubmit={(e) => { e.preventDefault(); send(); }}>
         <textarea
           className="input" rows={page ? 2 : 5} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message to the assistant"
-          placeholder="Ask a question, or attach or paste a license or registration..."
+          placeholder="Ask a question, or attach, paste or drag in a license or registration..."
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
           onPaste={(e) => {
             // A copied photo or PDF is attached; copied text is left to paste as usual.

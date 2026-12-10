@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { FileLink } from "@/components/FileViewer";
 import { fmtDate } from "@/lib/contacts";
 import { fmtSize } from "@/lib/documents";
 import { AGENT_DOC_KINDS, DOC_STATE_LABEL, DOC_STATE_TONE, REQUIRED_AGENT_DOCS, docState } from "@/lib/agent-docs";
@@ -11,7 +12,7 @@ const STATUS = { PENDING: ["Waiting for approval", "bg-amber-50 text-amber-800"]
 export async function AgentDocs({ userId }: { userId: string }) {
   const docs = await db.agentDocument.findMany({
     where: { userId }, orderBy: { createdAt: "desc" },
-    select: { id: true, kind: true, filename: true, size: true, status: true, reviewNote: true, expiresOn: true, createdAt: true, reviewedAt: true },
+    select: { id: true, kind: true, filename: true, mimeType: true, size: true, status: true, reviewNote: true, expiresOn: true, createdAt: true, reviewedAt: true },
   });
   return (
     <>
@@ -48,7 +49,7 @@ export async function AgentDocs({ userId }: { userId: string }) {
           {docs.map((d) => (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-sm last:border-0 last:pb-0">
               <div className="min-w-0">
-                <a className="font-semibold underline" href={`/documents/${d.id}`} target="_blank">{d.kind}</a>
+                <FileLink className="font-semibold underline" href={`/documents/${d.id}`} name={d.filename} type={d.mimeType}>{d.kind}</FileLink>
                 <div className="truncate text-xs text-muted">{d.filename} · {fmtSize(d.size)} · uploaded {fmtDate(d.createdAt)}{d.expiresOn ? ` · expires ${fmtDate(d.expiresOn)}` : ""}</div>
                 {d.status === "REJECTED" && d.reviewNote && <div className="text-xs text-red-800">Owner&apos;s note: {d.reviewNote}</div>}
               </div>

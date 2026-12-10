@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FileLink } from "@/components/FileViewer";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { canChange, requireUser, viewScope } from "@/lib/auth";
@@ -46,7 +47,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   const docRow = (d: (typeof c.documents)[number]) => (
     <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 first:border-0 first:pt-0">
       <div className="min-w-0 text-sm">
-        <a className="font-semibold underline" href={`/contacts/${c.id}/documents/${d.id}`} target="_blank">{d.kind}</a>
+        <FileLink className="font-semibold underline" href={`/contacts/${c.id}/documents/${d.id}`} name={d.filename} type={d.mimeType}>{d.kind}</FileLink>
         <div className="truncate text-xs text-muted">{d.filename} · {fmtSize(d.size)} · {d.uploadedBy.name} · {fmtDate(d.createdAt)}{d.ezlynxSentAt ? " · Copied to EZLynx" : c.ezlynxSentAt && ezDocs && !EZLYNX_FILE_TYPES.includes(d.mimeType) ? " · Not copied: EZLynx only takes PDF, JPG and PNG" : ""}</div>
       </div>
       {u.role === "ADMIN" && (
@@ -71,7 +72,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         </div>
         <div className="flex flex-wrap gap-2">
           {!ro && <Link href={`/contacts/${c.id}/intake`} className="btn-gold">{c.intake ? "Open intake form" : "Fill intake form"}</Link>}
-          {c.intake && <a href={`/contacts/${c.id}/intake/pdf`} target="_blank" className="btn-quiet">Intake PDF</a>}
+          {c.intake && <FileLink href={`/contacts/${c.id}/intake/pdf`} name={`Intake form - ${c.fullName}.pdf`} type="application/pdf" className="btn-quiet">Intake PDF</FileLink>}
         </div>
       </div>
 

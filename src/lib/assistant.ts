@@ -239,6 +239,7 @@ function makeTools(u: SessionUser, uploads: Upload[]) {
         if (f.saved) return `Upload ${upload_number} is already saved to Documents.`;
         const doc = await saveDocumentCore(u, c.id, f, kind, about);
         f.saved = true;
+        f.docId = doc.id;
         return json({ saved: true, kind: doc.kind, filename: doc.filename, contact: c.fullName });
       },
     }),

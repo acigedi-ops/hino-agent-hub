@@ -55,17 +55,28 @@ export async function POST(req: Request) {
   }
 
   // The first turn must come from the person, so drop anything before their first message.
-  const turns = chat ? chat.turns.slice(-CONTEXT_TURNS) : history.success ? history.data.slice(-CONTEXT_TURNS) : [];
+  const turns = (chat ? chat.turns.slice(-CONTEXT_TURNS) : history.success ? history.data.slice(-CONTEXT_TURNS) : []).map((t) => ({ role: t.role, text: t.text }));
   while (turns.length && turns[0].role !== "user") turns.shift();
   const reply = await runAssistant(u, turns, text, uploads);
   // Saved with the file names only; the files themselves live in the contact's Documents.
   const shown = text || "Please handle the attached files.";
-  const savedId = await saveExchange(u.id, chat?.id ?? null, files.length ? `${shown}\n(Attached: ${files.map((f) => f.name).join(", ")})` : shown, reply);
+  const { chatId: savedId, turnId } = await saveExchange(u.id, chat?.id ?? null, files.length ? `${shown}\n(Attached: ${files.map((f) => f.name).join(", ")})` : shown, reply);
   // Saved files leave the waiting list; new ones that were not saved join it, so the next message can still file them.
+  // The chat remembers where each file went, so it can be opened from the chat later.
+  for (const f of uploads) if (f.saved && f.pendingId && f.docId) await db.assistantSent.updateMany({ where: { uploadId: f.pendingId, userId: u.id }, data: { documentId: f.docId, uploadId: null } });
   const done = uploads.filter((f) => f.saved && f.pendingId).map((f) => f.pendingId!);
   if (done.length) await db.assistantUpload.deleteMany({ where: { id: { in: done } } });
-  const keep = uploads.filter((f) => !f.saved && !f.pendingId).slice(0, Math.max(0, MAX_UPLOADS - (waiting.length - done.length)));
-  for (const f of keep) await db.assistantUpload.create({ data: { userId: u.id, chatId: savedId, name: f.name, type: f.type, data: f.data } });
+  let room = Math.max(0, MAX_UPLOADS - (waiting.length - done.length));
+  // Rows are a millisecond apart so the files read back in the order they were sent.
+  let at = Date.now();
+  for (const f of uploads.filter((x) => !x.pendingId)) {
+    let uploadId: string | null = null;
+    if (!f.saved && room > 0) {
+      room -= 1;
+      uploadId = (await db.assistantUpload.create({ data: { userId: u.id, chatId: savedId, name: f.name, type: f.type, data: f.data }, select: { id: true } })).id;
+    }
+    if (turnId) await db.assistantSent.create({ data: { userId: u.id, chatId: savedId, turnId, name: f.name, type: f.type, uploadId, documentId: f.saved ? f.docId ?? null : null, createdAt: new Date(at++) } });
+  }
   revalidatePath("/", "layout");
   return NextResponse.json({ reply, chatId: savedId });
 }

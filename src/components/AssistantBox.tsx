@@ -1,10 +1,36 @@
 "use client";
 import { shrinkPhoto } from "@/lib/shrink";
+import { FileViewer, type ViewFile, canView } from "@/components/FileViewer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, Fragment, useEffect, useRef, useState } from "react";
 
-type Turn = { role: "user" | "assistant"; text: string; files?: string[]; error?: boolean };
+/** A file shown under a message: "thumb" is the address of its small picture, "gone" means the hub no longer keeps it. */
+type ShownFile = ViewFile & { thumb?: string; gone?: boolean };
+type Turn = { role: "user" | "assistant"; text: string; files?: ShownFile[]; error?: boolean };
+type SavedTurn = { role: "user" | "assistant"; text: string; files?: { id: string; name: string; type: string; gone: boolean }[] };
+
+/** One sent or waiting file: a small picture for a photo, a labelled chip for a PDF. Tapping it opens the viewer over the chat. */
+function FileChip({ file, open, remove }: { file: ShownFile; open: (f: ViewFile) => void; remove?: () => void }) {
+  const [broken, setBroken] = useState(false);
+  const gone = file.gone || broken;
+  const photo = file.type.startsWith("image/") && canView(file.type) && !gone;
+  const label = gone ? `${file.name} (no longer kept)` : file.name;
+  return (
+    <span className="relative inline-flex max-w-full">
+      <button
+        type="button" disabled={gone || !canView(file.type)} onClick={() => open(file)} title={gone ? "This file is no longer kept in the chat" : `Look at ${file.name}`}
+        className={photo ? "block overflow-hidden rounded-md border border-line bg-white" : "inline-flex min-h-10 max-w-full items-center gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-left text-xs font-medium text-ink enabled:hover:bg-paper disabled:text-muted"}
+      >
+        {photo
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={file.thumb ?? file.url} alt={file.name} loading="lazy" className="h-16 w-16 object-cover" onError={() => setBroken(true)} />
+          : <>{file.type === "application/pdf" && <span className="rounded bg-ink px-1 py-0.5 text-[10px] font-bold text-white">PDF</span>}<span className="min-w-0 truncate">{label}</span></>}
+      </button>
+      {remove && <button type="button" onClick={remove} aria-label={`Remove ${file.name}`} className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-sm font-bold leading-none text-ink shadow hover:bg-paper">×</button>}
+    </span>
+  );
+}
 
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
 /** What the picker offers. iPhone HEIC pictures are let in because they are turned into JPG before they are sent. */
@@ -58,12 +84,23 @@ function Rich({ text }: { text: string }) {
 export function AssistantBox({
   enabled, firstName, variant = "home", chatId: openChatId = null, initialTurns = [],
 }: {
-  enabled: boolean; firstName: string; variant?: "home" | "page"; chatId?: string | null; initialTurns?: { role: "user" | "assistant"; text: string }[];
+  enabled: boolean; firstName: string; variant?: "home" | "page"; chatId?: string | null; initialTurns?: SavedTurn[];
 }) {
   const router = useRouter();
   const page = variant === "page";
   const [chatId, setChatId] = useState<string | null>(openChatId);
-  const [turns, setTurns] = useState<Turn[]>(initialTurns);
+  const [turns, setTurns] = useState<Turn[]>(() => initialTurns.map((t) => ({
+    role: t.role,
+    // The files are shown under the message, so the line that only lists their names is left out.
+    text: t.files?.length ? t.text.replace(/\n\(Attached: [^\n]*\)$/, "") : t.text,
+    files: t.files?.map((f) => ({ name: f.name, type: f.type, url: `/assistant/files/${f.id}`, thumb: `/assistant/files/${f.id}?thumb=1`, gone: f.gone })),
+  })));
+  const [viewing, setViewing] = useState<ViewFile | null>(null);
+  /** Files picked in this browser are shown straight from the device. Their addresses are given back when the chat closes. */
+  const local = useRef(new Map<File, string>());
+  const localUrl = (f: File) => { let url = local.current.get(f); if (!url) { url = URL.createObjectURL(f); local.current.set(f, url); } return url; };
+  useEffect(() => { const made = local.current; return () => { made.forEach((url) => URL.revokeObjectURL(url)); made.clear(); }; }, []);
+  const shown = (f: File): ShownFile => ({ name: f.name, type: f.type, url: localUrl(f) });
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [pasteNote, setPasteNote] = useState("");
@@ -148,8 +185,7 @@ export function AssistantBox({
     body.set("text", msg);
     if (chatId) body.set("chatId", chatId);
     files.forEach((f) => body.append("files", f));
-    const shown = msg || "Please handle the attached files.";
-    setTurns((t) => [...t, { role: "user", text: files.length ? `${shown}\n(Attached: ${files.map((f) => f.name).join(", ")})` : shown, files: files.map((f) => f.name) }]);
+    setTurns((t) => [...t, { role: "user", text: msg || "Please handle the attached files.", files: files.map(shown) }]);
     setText(""); setFiles([]); setBusy(true);
     if (picker.current) picker.current.value = "";
     try {
@@ -201,10 +237,15 @@ export function AssistantBox({
         <div ref={log} className={`overflow-y-auto pr-1 ${page ? "min-h-0 flex-1" : "max-h-[70vh] md:max-h-[42rem]"}`} aria-live="polite">
           <div className={page ? "mx-auto max-w-3xl space-y-4 py-2" : "space-y-3"}>
             {turns.map((t, i) => (
-              <div key={i} className={t.role === "user" ? "flex justify-end" : "flex justify-start"}>
+              <div key={i} className={t.role === "user" ? "flex flex-col items-end gap-1.5" : "flex justify-start"}>
                 <div className={`${bubble} ${t.role === "user" ? "bg-ink text-white" : t.error ? "bg-red-50 text-red-800" : "bg-paper"}`}>
                   {t.role === "assistant" && !t.error ? <Rich text={t.text} /> : t.text}
                 </div>
+                {t.files && t.files.length > 0 && (
+                  <div className="flex max-w-[85%] flex-wrap justify-end gap-2" aria-label="Files sent with this message">
+                    {t.files.map((f, n) => <FileChip key={n} file={f} open={setViewing} />)}
+                  </div>
+                )}
               </div>
             ))}
             {busy && <p className="text-sm text-muted">Working on it...</p>}
@@ -227,7 +268,12 @@ export function AssistantBox({
             addFiles(got, true);
           }}
         />
-        {files.length > 0 && <p className="text-xs text-muted">Attached: {files.map((f) => f.name).join(", ")} <button type="button" className="underline" onClick={() => { setFiles([]); if (picker.current) picker.current.value = ""; }}>Remove</button></p>}
+        {files.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 pt-1" aria-label="Files ready to send">
+            {files.map((f, n) => <FileChip key={localUrl(f)} file={shown(f)} open={setViewing} remove={() => setFiles((old) => old.filter((_, k) => k !== n))} />)}
+            <span className="text-xs text-muted">Tap a file to look at it before you send.</span>
+          </div>
+        )}
         {pasteNote && <p className="text-xs text-red-700" role="status">{pasteNote}</p>}
         {listening && <p className="text-xs font-semibold text-red-700" role="status">Listening... speak now, then check the text before you send.</p>}
         {voiceNote && !listening && <p className="text-xs text-red-700" role="status">{voiceNote}</p>}
@@ -244,6 +290,7 @@ export function AssistantBox({
           <span className={page ? "hidden text-xs text-muted md:inline" : "text-xs text-muted"}>Photos of any size, PDFs up to 20 MB. Always review what the assistant fills in.</span>
         </div>
       </form>
+      {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
     </section>
   );
 }

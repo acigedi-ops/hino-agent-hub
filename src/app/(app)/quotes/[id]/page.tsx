@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FileLink } from "@/components/FileViewer";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -18,7 +19,7 @@ export default async function Quote({ params }: { params: Promise<{ id: string }
     where: { id, ...quoteScope(u) },
     include: {
       agent: { select: { name: true } },
-      files: { orderBy: { createdAt: "asc" }, select: { id: true, filename: true, size: true, isQuote: true, createdAt: true } },
+      files: { orderBy: { createdAt: "asc" }, select: { id: true, filename: true, mimeType: true, size: true, isQuote: true, createdAt: true } },
       notes: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true, role: true } } } },
     },
   });
@@ -112,7 +113,7 @@ export default async function Quote({ params }: { params: Promise<{ id: string }
         <h2 className="h2">Files sent in ({sent.length})</h2>
         <div className="card text-sm">
           {sent.length === 0 ? <p className="text-muted">No files.</p> : (
-            <ul className="divide-y divide-line">{sent.map((f) => <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5"><a className="min-w-0 break-words font-semibold underline" href={`/quotes/${r.id}/files/${f.id}`} target="_blank">{f.filename}</a><span className="text-muted">{fmtSize(f.size)} · {fmtDate(f.createdAt)}</span></li>)}</ul>
+            <ul className="divide-y divide-line">{sent.map((f) => <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5"><FileLink className="min-w-0 break-words font-semibold underline" href={`/quotes/${r.id}/files/${f.id}`} name={f.filename} type={f.mimeType}>{f.filename}</FileLink><span className="text-muted">{fmtSize(f.size)} · {fmtDate(f.createdAt)}</span></li>)}</ul>
           )}
         </div>
       </section>

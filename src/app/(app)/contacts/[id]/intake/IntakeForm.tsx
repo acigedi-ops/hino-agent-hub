@@ -1,4 +1,5 @@
 "use client";
+import { FileLink } from "@/components/FileViewer";
 import { useState, useTransition } from "react";
 import { decodeVin, saveIntake } from "@/app/actions";
 import { CHOICES, ROWS, isValidVin, type IntakeData } from "@/lib/intake";
@@ -267,7 +268,7 @@ export function IntakeForm({ contactId, initial, hasSaved }: { contactId: string
 
       <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line bg-paper/95 px-4 py-2 md:bottom-0 md:-mx-8 md:px-8 md:py-3">
         <button className="btn" disabled={pending}>{pending ? "Saving..." : "Save intake"}</button>
-        {saved && <a className="btn-quiet" href={`/contacts/${contactId}/intake/pdf`} target="_blank">Open Rhino PDF</a>}
+        {saved && <FileLink className="btn-quiet" href={`/contacts/${contactId}/intake/pdf`} name="Intake form.pdf" type="application/pdf">Open Rhino PDF</FileLink>}
         {msg.error && <span role="alert" className="text-sm font-medium text-red-800">{msg.error}</span>}
         {msg.ok && <span role="status" className="text-sm font-medium text-green-800">{msg.ok}</span>}
       </div>

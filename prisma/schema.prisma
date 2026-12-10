@@ -405,8 +405,28 @@ model AssistantChat {
   lastAt    DateTime @default(now())
   turns     AssistantTurn[]
   uploads   AssistantUpload[]
+  sent      AssistantSent[]
 
   @@index([userId, lastAt])
+}
+
+/// One file sent in an assistant chat, so the chat can show it again. It holds no file: it points at the contact's
+/// Document once the file is saved there, or at the waiting AssistantUpload (kept one day) until then.
+model AssistantSent {
+  id         String        @id @default(cuid())
+  userId     String
+  chatId     String
+  chat       AssistantChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  /// The person's message (AssistantTurn) this file was sent with.
+  turnId     String
+  name       String
+  type       String
+  uploadId   String?
+  documentId String?
+  createdAt  DateTime      @default(now())
+
+  @@index([chatId, createdAt])
+  @@index([uploadId])
 }
 
 /// One message in a saved assistant chat. Uploaded files are not kept here, only their names in the text.

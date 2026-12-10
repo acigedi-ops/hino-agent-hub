@@ -144,7 +144,7 @@ export async function saveIntakeCore(u: SessionUser, c: Contact, raw: unknown, n
 }
 
 /** `earlier` marks a file attached in an earlier message of the same chat that is still waiting to be saved; `saved` is set once it is filed. */
-export type Upload = { name: string; type: string; data: Uint8Array<ArrayBuffer>; earlier?: boolean; saved?: boolean; pendingId?: string };
+export type Upload = { name: string; type: string; data: Uint8Array<ArrayBuffer>; earlier?: boolean; saved?: boolean; pendingId?: string; docId?: string };
 
 /** Checks a file is one the hub accepts. Returns a message for the person if not. */
 export function uploadProblem(f: Upload): string | null {

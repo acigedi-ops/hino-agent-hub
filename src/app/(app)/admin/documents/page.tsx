@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { FileLink } from "@/components/FileViewer";
 import { requireAdmin } from "@/lib/auth";
 import { fmtDate } from "@/lib/contacts";
 import { fmtSize } from "@/lib/documents";
@@ -12,7 +13,7 @@ export default async function AgentDocuments() {
     db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
     db.agentDocument.findMany({
       orderBy: { createdAt: "desc" }, take: 500,
-      select: { id: true, userId: true, kind: true, filename: true, size: true, status: true, reviewNote: true, expiresOn: true, createdAt: true, user: { select: { name: true } } },
+      select: { id: true, userId: true, kind: true, filename: true, mimeType: true, size: true, status: true, reviewNote: true, expiresOn: true, createdAt: true, user: { select: { name: true } } },
     }),
   ]);
   const pending = docs.filter((d) => d.status === "PENDING");
@@ -34,7 +35,7 @@ export default async function AgentDocuments() {
               <div className="min-w-0">
                 <div className="font-semibold">{d.user.name} · {d.kind}</div>
                 <div className="truncate text-xs text-muted">{d.filename} · {fmtSize(d.size)} · uploaded {fmtDate(d.createdAt)}{d.expiresOn ? ` · expires ${fmtDate(d.expiresOn)}` : ""}</div>
-                <a className="btn-quiet mt-2" href={`/documents/${d.id}`} target="_blank">Open file</a>
+                <FileLink className="btn-quiet mt-2" href={`/documents/${d.id}`} name={d.filename} type={d.mimeType}>Open file</FileLink>
               </div>
               <div className="flex flex-wrap items-start gap-2">
                 <ActionForm action={reviewAgentDocument} submit="Approve" buttonClass="btn-gold">
@@ -69,7 +70,7 @@ export default async function AgentDocuments() {
                         return (
                           <td key={k} className="td">
                             <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${DOC_STATE_TONE[state]}`}>{DOC_STATE_LABEL[state]}</span>
-                            {latest && <a className="ml-2 text-xs underline" href={`/documents/${latest.id}`} target="_blank">Open</a>}
+                            {latest && <FileLink className="ml-2 text-xs underline" href={`/documents/${latest.id}`} name={latest.filename} type={latest.mimeType}>Open</FileLink>}
                           </td>
                         );
                       })}

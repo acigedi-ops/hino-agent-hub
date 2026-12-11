@@ -279,3 +279,34 @@ test("e-signature: the emailed fee disclosure is one page and differs from the p
   assert.equal((await PDFDocument.load(esign)).getPageCount(), 1);
   assert.notEqual(print.length, esign.length);
 });
+
+test("e-signature: signing spots land where the agent clicked, on upright and sideways pages", async () => {
+  const { readMarks, MARKS } = await import("./esign-status");
+  const { stampMarks, pdfPageCount } = await import("./esign-stamp");
+  const { degrees } = await import("pdf-lib");
+  assert.equal(readMarks([{ type: "signature", page: 3, x: 0.5, y: 0.5 }], 2), null);
+  assert.equal(readMarks([{ type: "stamp", page: 1, x: 0.5, y: 0.5 }], 2), null);
+  assert.equal(readMarks([{ type: "date", page: 1, x: 1.2, y: 0.5 }], 2), null);
+  assert.equal(readMarks("nope", 2), null);
+  const marks = readMarks([{ type: "signature", page: 1, x: 0.25, y: 0.5, extra: 1 }, { type: "signature", page: 2, x: 0.25, y: 0.5 }], 2)!;
+  assert.deepEqual(marks[0], { type: "signature", page: 1, x: 0.25, y: 0.5 });
+
+  const src = await PDFDocument.create();
+  src.addPage([612, 792]); src.addPage([612, 792]).setRotation(degrees(90));
+  const out = await stampMarks(await src.save(), marks);
+  assert.equal(await pdfPageCount(out), 2);
+  assert.equal(await pdfPageCount(new Uint8Array([1, 2, 3])), null);
+  // The words are read back with the same reader the browser uses, and their place on the shown page is compared.
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await pdfjs.getDocument({ data: out, useSystemFonts: false, verbosity: 0 }).promise;
+  for (const n of [1, 2]) {
+    const page = await doc.getPage(n), view = page.getViewport({ scale: 1 });
+    const item = (await page.getTextContent()).items.find((i) => "str" in i && i.str === MARKS.signature.tag) as { transform: number[] } | undefined;
+    assert.ok(item, `page ${n} carries the signature words`);
+    const [x, y] = view.convertToViewportPoint(item.transform[4], item.transform[5]);
+    assert.ok(Math.abs(x / view.width - 0.25) < 0.01, `page ${n} left edge`);
+    // The line the words sit on is just above the bottom of the box.
+    const bottom = 0.5 + MARKS.signature.h / view.height;
+    assert.ok(y / view.height < bottom && y / view.height > bottom - 0.02, `page ${n} height`);
+  }
+});

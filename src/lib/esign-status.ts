@@ -38,3 +38,31 @@ export function signEmail(o: { title: string; client: string; agent: string }) {
     message: `Hello ${first},\n\nPlease review and sign your ${o.title}. It takes about a minute on a phone or computer, and you do not need an account.\n\nIf you have any questions, contact your agent, ${o.agent}, before you sign.\n\nThank you,\nRhino Insurance`,
   };
 }
+
+/**
+ * What an agent can place on a PDF. Each is put into the PDF as words SignWell reads (drawn in white, so they do not
+ * show) and replaces with a box of the same size. Sizes are in points, as the words measure in Helvetica.
+ */
+export const MARKS = {
+  signature: { label: "Signature", tag: "{{signature:1:y}}", size: 24, w: 170, h: 24 },
+  initial: { label: "Initials", tag: "{{initial:1:y}}", size: 24, w: 125, h: 24 },
+  date: { label: "Date signed", tag: "{{autofill_date_signed:1}}", size: 12, w: 133, h: 13 },
+} as const;
+export type MarkType = keyof typeof MARKS;
+/** Where a mark sits: the page (from 1) and its top left corner as a share of the page as shown on screen. */
+export type Mark = { type: MarkType; page: number; x: number; y: number };
+export const MAX_MARKS = 40;
+export const MAX_SIGN_PAGES = 60;
+
+/** Reads the marks a browser sent, dropping anything that is not a real spot on the page. */
+export function readMarks(raw: unknown, pages: number): Mark[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_MARKS) return null;
+  const out: Mark[] = [];
+  for (const m of raw as Record<string, unknown>[]) {
+    const type = String(m?.type) as MarkType, page = Number(m?.page), x = Number(m?.x), y = Number(m?.y);
+    if (!(type in MARKS) || !Number.isInteger(page) || page < 1 || page > pages) return null;
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return null;
+    out.push({ type, page, x, y });
+  }
+  return out;
+}

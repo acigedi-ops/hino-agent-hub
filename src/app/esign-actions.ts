@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { contactScope, requireUser, type SessionUser } from "@/lib/auth";
 import { AGENCY_FEE, MAX_FEE } from "@/lib/fees";
-import { SIGN_KINDS, MAX_SIGN_PDF_BYTES, cleanTitle } from "@/lib/esign-status";
+import { SIGN_KINDS, MAX_SIGN_PDF_BYTES, MAX_SIGN_PAGES, cleanTitle, readMarks } from "@/lib/esign-status";
+import { pdfPageCount, stampMarks } from "@/lib/esign-stamp";
 import { cancelSignRequest, refreshSignRequest, remindSignRequest, sendFeeDisclosure, sendForSignature } from "@/lib/esign";
 import { sniffMatches } from "@/lib/documents";
 import type { FormState } from "@/components/ActionForm";
@@ -29,6 +30,10 @@ export async function sendFeeDisclosureForSignature(_: FormState, f: FormData): 
   return done;
 }
 
+/**
+ * Sends a PDF the agent picked. `marks` holds the spots they clicked for the signature, initials and date. With no
+ * spots, SignWell adds a signature page after the last page.
+ */
 export async function sendPdfForSignature(_: FormState, f: FormData): Promise<FormState> {
   const u = await requireUser();
   const c = await owned(u, s(f, "contactId"));
@@ -39,9 +44,20 @@ export async function sendPdfForSignature(_: FormState, f: FormData): Promise<Fo
   const file = f.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a PDF first." };
   if (file.size > MAX_SIGN_PDF_BYTES) return { error: "That PDF is over 10 MB. Compress it or split it in two." };
-  const pdf = new Uint8Array(await file.arrayBuffer());
+  let pdf: Uint8Array = new Uint8Array(await file.arrayBuffer());
   if (!sniffMatches("application/pdf", pdf)) return { error: "Only PDF files can be sent for signature." };
-  const done = await sendForSignature(u, c.id, { title, kind, pdf, hasTags: false });
+  const pages = await pdfPageCount(pdf);
+  if (!pages) return { error: "This PDF is locked or damaged. Open it, print it to a new PDF, and send that one." };
+  if (pages > MAX_SIGN_PAGES) return { error: `That PDF has ${pages} pages. The most that can be sent is ${MAX_SIGN_PAGES}.` };
+  let raw: unknown = [];
+  try { raw = JSON.parse(s(f, "marks") || "[]"); } catch { return { error: "The signing spots could not be read. Place them again." }; }
+  const marks = readMarks(raw, pages);
+  if (!marks) return { error: "The signing spots could not be read. Place them again." };
+  if (marks.length && !marks.some((m) => m.type === "signature")) return { error: "Place at least one signature." };
+  if (marks.length) {
+    try { pdf = await stampMarks(pdf, marks); } catch (e) { console.error("Could not place signing spots", e); return { error: "The signing spots could not be put on this PDF. Print it to a new PDF and try again." }; }
+  }
+  const done = await sendForSignature(u, c.id, { title, kind, pdf, hasTags: marks.length > 0 });
   revalidatePath(`/contacts/${c.id}`);
   return done;
 }

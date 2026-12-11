@@ -9,15 +9,15 @@ export type ViewFile = { name: string; type: string; url: string };
 export const canView = (type: string) => type === "application/pdf" || (type.startsWith("image/") && !/hei[cf]/i.test(type));
 
 /** The few parts of pdf.js the viewer uses. The library itself is loaded from /pdfjs only when a PDF is opened. */
-type Viewport = { width: number; height: number };
-type PdfPage = { getViewport(o: { scale: number }): Viewport; render(o: { canvas: HTMLCanvasElement; viewport: Viewport }): { promise: Promise<void>; cancel(): void } };
-type PdfDoc = { numPages: number; getPage(n: number): Promise<PdfPage> };
-type PdfLib = { GlobalWorkerOptions: { workerSrc: string }; getDocument(o: Record<string, unknown>): { promise: Promise<PdfDoc>; destroy(): Promise<void> } };
+export type Viewport = { width: number; height: number };
+export type PdfPage = { getViewport(o: { scale: number }): Viewport; render(o: { canvas: HTMLCanvasElement; viewport: Viewport }): { promise: Promise<void>; cancel(): void } };
+export type PdfDoc = { numPages: number; getPage(n: number): Promise<PdfPage> };
+export type PdfLib = { GlobalWorkerOptions: { workerSrc: string }; getDocument(o: Record<string, unknown>): { promise: Promise<PdfDoc>; destroy(): Promise<void> } };
 
-const PDFJS = "/pdfjs";
+export const PDFJS = "/pdfjs";
 const stamp = `?v=${pdfjsPackage.version}`;
 let pdfLib: Promise<PdfLib> | null = null;
-function loadPdfLib() {
+export function loadPdfLib() {
   pdfLib ??= (import(/* webpackIgnore: true */ `${PDFJS}/pdf.min.mjs${stamp}`) as Promise<PdfLib>).then((lib) => {
     lib.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs${stamp}`;
     return lib;

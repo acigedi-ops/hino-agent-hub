@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { FileLink } from "@/components/FileViewer";
-import { cancelSignature, checkSignature, remindSignature, sendFeeDisclosureForSignature, sendPdfForSignature } from "@/app/esign-actions";
-import { SIGN_KINDS, SIGN_STATUS, isOpen, type SignStatus } from "@/lib/esign-status";
+import { cancelSignature, checkSignature, remindSignature, sendFeeDisclosureForSignature } from "@/app/esign-actions";
+import { SIGN_STATUS, isOpen, type SignStatus } from "@/lib/esign-status";
 import { AGENCY_FEE, MAX_FEE } from "@/lib/fees";
 
 type Row = { id: string; title: string; status: string; signerEmail: string; testMode: boolean; createdAt: Date; viewedAt: Date | null; signedAt: Date | null; closedAt: Date | null; documentId: string | null; sentBy: { name: string } };
@@ -26,21 +27,10 @@ export function ESign({ contactId, email, requests, connected, live, isOwner }: 
               <div><label className="label" htmlFor="esign-amount">Agency fee ($)</label>
                 <input className="input w-28" id="esign-amount" name="amount" type="number" min={1} max={MAX_FEE} step="0.01" defaultValue={AGENCY_FEE} required /></div>
             </ActionForm>
-            <details className="border-t border-line pt-2">
-              <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold underline md:min-h-0">Send another PDF to sign</summary>
-              <ActionForm action={sendPdfForSignature} submit="Send PDF to sign" className="mt-2 space-y-3" buttonClass="btn-quiet">
-                <input type="hidden" name="contactId" value={contactId} />
-                <div><label className="label" htmlFor="esign-title">Document name the client will see</label>
-                  <input className="input" id="esign-title" name="title" maxLength={80} placeholder="Uninsured motorist rejection form" required /></div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div><label className="label" htmlFor="esign-kind">File the signed copy as</label>
-                    <select className="input" id="esign-kind" name="kind">{SIGN_KINDS.map((k) => <option key={k}>{k}</option>)}</select></div>
-                  <div><label className="label" htmlFor="esign-file">PDF (up to 10 MB)</label>
-                    <input className="input" id="esign-file" name="file" type="file" accept="application/pdf" required /></div>
-                </div>
-                <p className="text-xs text-muted">A signature page is added after the last page. Carrier applications still get signed in the carrier&apos;s own system.</p>
-              </ActionForm>
-            </details>
+            <div className="space-y-1 border-t border-line pt-3">
+              <Link className="btn-quiet" href={`/contacts/${contactId}/sign`}>Send another PDF to sign</Link>
+              <p className="text-xs text-muted">Upload any PDF and click where the client signs. Carrier applications still get signed in the carrier&apos;s own system.</p>
+            </div>
           </>
         )}
         {requests.map((r) => {

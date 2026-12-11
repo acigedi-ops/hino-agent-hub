@@ -257,3 +257,25 @@ test("the intake PDF takes long text and other alphabets", async () => {
   assert.equal(cyr.getForm().getTextField("full_name").getText(), "Сергій Каплун");
   assert.equal(cyr.getForm().getTextField("notes").getText(), "Дві машини  так");
 });
+
+test("e-signature: SignWell's words become the hub's statuses", async () => {
+  const { finalStatus, isOpen, cleanTitle, signEmail } = await import("./esign-status");
+  assert.equal(finalStatus("Completed"), "SIGNED");
+  assert.equal(finalStatus("Declined"), "DECLINED");
+  assert.equal(finalStatus("expired"), "EXPIRED");
+  assert.equal(finalStatus("Canceled"), "CANCELLED");
+  assert.equal(finalStatus("Sent"), null);
+  assert.equal(finalStatus(undefined), null);
+  assert.equal(isOpen("VIEWED"), true);
+  assert.equal(isOpen("SIGNED"), false);
+  assert.equal(cleanTitle("  UM <b>rejection</b>\nform  "), "UM b rejection b form");
+  assert.match(signEmail({ title: "Agency fee disclosure", client: "Maria Lopez", agent: "Sam Agent" }).message, /^Hello Maria,[\s\S]*Sam Agent/);
+});
+
+test("e-signature: the emailed fee disclosure is one page and differs from the printed one", async () => {
+  const { feeDisclosurePdf } = await import("./fee-disclosure");
+  const o = { client: "Maria Lopez", agent: "Sam Agent", date: "12/10/2026", amount: 55 };
+  const [print, esign] = await Promise.all([feeDisclosurePdf(o), feeDisclosurePdf({ ...o, esign: true })]);
+  assert.equal((await PDFDocument.load(esign)).getPageCount(), 1);
+  assert.notEqual(print.length, esign.length);
+});

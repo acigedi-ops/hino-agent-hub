@@ -14,6 +14,8 @@ import { FEE_STATUS } from "@/lib/fees";
 import { StageBadge } from "@/components/StageBadge";
 import { EZLYNX_FILE_TYPES, missingForEzlynx } from "@/lib/ezlynx-push";
 import { ezlynxConnected, ezlynxDocsConnected } from "@/lib/ezlynx-sync";
+import { ESign } from "@/components/ESign";
+import { signwellConnected, signwellLive } from "@/lib/signwell";
 
 export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
   const u = await requireUser();
@@ -24,6 +26,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
       agent: true, intake: { select: { updatedAt: true } },
       tasks: { where: { OR: [{ doneAt: null }, { doneAt: { gte: new Date(Date.now() - 30 * 864e5) } }] }, orderBy: [{ doneAt: { sort: "desc", nulls: "first" } }, { dueOn: "asc" }], take: 30, include: { assignee: { select: { name: true } }, policy: { select: { premium: true, expirationDate: true } } } },
       agencyFees: { orderBy: { createdAt: "desc" } },
+      signRequests: { orderBy: { createdAt: "desc" }, take: 20, include: { sentBy: { select: { name: true } } } },
       referralSource: { select: { id: true, name: true, kind: true } },
       referredBy: { select: { id: true, fullName: true, agentId: true } },
       referrals: { select: { id: true, fullName: true, stage: true, agentId: true, referredAt: true, referralRewardedAt: true }, orderBy: { referredAt: "desc" } },
@@ -176,6 +179,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               ))}
             </div>
           </section>}
+          {(!ro || c.signRequests.length > 0) && <ESign contactId={c.id} email={ro ? null : c.email} requests={c.signRequests} connected={!ro && signwellConnected()} live={signwellLive()} isOwner={u.role === "ADMIN"} />}
           <section className="space-y-2">
             <h2 className="h2">Referrals</h2>
             <div className="card space-y-3 text-sm">

@@ -43,3 +43,9 @@ services:
         sync: false
       - key: EZLYNX_DOCS_ZAP_URL_COMMERCIAL
         sync: false
+      # SignWell key for sending documents to clients to sign by email. Set it in the Render dashboard.
+      - key: SIGNWELL_API_KEY
+        sync: false
+      # Leave empty for test mode (free, not legally binding). Set to 1 for real signatures.
+      - key: SIGNWELL_LIVE
+        sync: false

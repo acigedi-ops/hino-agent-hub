@@ -60,6 +60,7 @@ model User {
   assistantChats    AssistantChat[]
   quoteRequests     QuoteRequest[]
   quoteNotes        QuoteNote[]
+  signRequests      SignRequest[]
 }
 
 model Session {
@@ -126,6 +127,7 @@ model Contact {
   conversations      Conversation[]
   tasks              Task[]
   agencyFees         AgencyFee[]
+  signRequests       SignRequest[]
   /// A business that sent this person (dealership, lawyer...). Separate from a client's referral code.
   referralSourceId   String?
   referralSource     ReferralSource? @relation(fields: [referralSourceId], references: [id], onDelete: SetNull)
@@ -536,4 +538,35 @@ model QuoteNote {
   createdAt DateTime     @default(now())
 
   @@index([requestId, createdAt])
+}
+
+/// A document sent to a client to sign by email through SignWell. The signed PDF is filed in the client's Documents.
+model SignRequest {
+  id          String    @id @default(cuid())
+  contactId   String
+  contact     Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  sentById    String
+  sentBy      User      @relation(fields: [sentById], references: [id])
+  /// What the client sees, such as "Agency fee disclosure".
+  title       String
+  /// The kind the signed copy is filed under in Documents.
+  kind        String
+  signerName  String
+  signerEmail String
+  /// SENT, VIEWED, SIGNED, DECLINED, CANCELLED or EXPIRED.
+  status      String    @default("SENT")
+  /// SignWell's id for the document.
+  externalId  String    @unique
+  /// Sent in SignWell's test mode: free, and not legally binding.
+  testMode    Boolean   @default(false)
+  viewedAt    DateTime?
+  signedAt    DateTime?
+  /// When it was declined, cancelled or expired.
+  closedAt    DateTime?
+  remindedAt  DateTime?
+  /// The signed copy in the client's Documents.
+  documentId  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([contactId, createdAt])
 }

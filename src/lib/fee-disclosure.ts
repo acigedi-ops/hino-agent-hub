@@ -41,8 +41,15 @@ async function start(title: string, subtitle: string, logo?: Uint8Array) {
   return { pdf, page, regular, bold, field };
 }
 
-/** One-page agency fee disclosure with the client's name, agent and amount filled in, ready to print and sign. */
-export async function feeDisclosurePdf(o: { client: string; agent: string; date: string; amount: number; logo?: Uint8Array }): Promise<Uint8Array> {
+/** SignWell reads these words in the PDF and puts a box to sign, or the date of signing, in their place. Drawn in white so they do not show. */
+export const SIGN_TAG = "{{signature:1:y}}", SIGN_DATE_TAG = "{{autofill_date_signed:1}}";
+
+/**
+ * One-page agency fee disclosure with the client's name, agent and amount filled in, ready to print and sign.
+ * With `esign` it is made for signing by email: the client's signature and date lines carry SignWell's tags, and the
+ * printed name and the agent's name are filled in, since nobody signs those by hand.
+ */
+export async function feeDisclosurePdf(o: { client: string; agent: string; date: string; amount: number; logo?: Uint8Array; esign?: boolean }): Promise<Uint8Array> {
   const { pdf, page, regular, bold, field } = await start("Agency Fee Disclosure", "AND CONSENT", o.logo);
   const fee = money(o.amount);
   let y = 792 - 132;
@@ -76,13 +83,18 @@ export async function feeDisclosurePdf(o: { client: string; agent: string; date:
     page.drawLine({ start: { x, y }, end: { x: x + w, y }, thickness: 0.8, color: INK });
     page.drawText(label, { x, y: y - 12, size: 8.5, font: regular, color: MUTED });
   };
+  const white = rgb(1, 1, 1);
+  const filled = (text: string, x: number) => page.drawText(safe(text).slice(0, 48), { x, y: y + 5, size: 12, font: regular, color: INK });
+  if (o.esign) { page.drawText(SIGN_TAG, { x: L, y: y + 4, size: 22, font: regular, color: white }); page.drawText(SIGN_DATE_TAG, { x: L + 324, y: y + 5, size: 12, font: regular, color: white }); }
   sign("Client signature", L, 300); sign("Date", L + 324, W - 324);
   y -= 52;
+  if (o.esign) filled(o.client, L);
   sign("Client printed name", L, 300);
   y -= 52;
-  sign("Agent signature", L, 300); sign("Date", L + 324, W - 324);
+  if (o.esign) { filled(o.agent, L); filled(o.date, L + 324); }
+  sign(o.esign ? "Agent" : "Agent signature", L, 300); sign("Date", L + 324, W - 324);
 
-  page.drawText("Keep a signed copy in the client's file.", { x: L, y: 40, size: 8.5, font: regular, color: MUTED });
+  page.drawText(o.esign ? "Signed electronically. The signing record is attached as the last page." : "Keep a signed copy in the client's file.", { x: L, y: 40, size: 8.5, font: regular, color: MUTED });
   return pdf.save();
 }
 

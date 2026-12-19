@@ -329,7 +329,11 @@ export async function runAssistant(u: SessionUser, history: ChatTurn[], text: st
     if (final.stop_reason === "tool_use") return `${reply}\n\nThat took more steps than I can do in one go. Check the contact, then tell me what is still left.`.trim();
     return reply || "Done.";
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return "The assistant's API key is not working. Ask the owner to check ANTHROPIC_API_KEY in the hosting settings.";
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      // The message from the API says why (revoked key, wrong workspace, model not allowed). It never contains the key.
+      console.error("assistant key error", e.status, e.message);
+      return "The assistant's API key is not working. Ask the owner to check ANTHROPIC_API_KEY in the hosting settings.";
+    }
     if (e instanceof Anthropic.RateLimitError) return "The assistant is busy right now. Try again in a minute.";
     if (e instanceof Anthropic.BadRequestError) { console.error("assistant bad request", e.message); return "I could not read that. If you attached a file, try a clearer photo or a smaller PDF."; }
     if (e instanceof Anthropic.APIError) { console.error("assistant api error", e.status, e.message); return "The assistant could not be reached. Try again shortly."; }
